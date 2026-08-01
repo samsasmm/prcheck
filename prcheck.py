@@ -13,6 +13,7 @@ import argparse
 import re
 import subprocess
 import sys
+import json
 from dataclasses import dataclass
 
 # --- tiny git helpers --------------------------------------------------------
@@ -229,16 +230,24 @@ def format_report(base: str, checks: list[Check], stats: dict) -> str:
                    "None of this blocks you — it's your call.")
     out += ["", "_prcheck runs locally, uses no API keys, and changes nothing._"]
     return "\n".join(out)
-
+    
+def get_report_json(base: str, checks: list[Check], stats: dict) -> str:
+    report = {
+        "base": base,
+        "checks": [{"level": c.level, "title": c.title, "detail": c.detail} for c in checks],
+        "stats": stats
+    }
+    return json.dumps(report, indent=2)
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(
         prog="prcheck",
-        description="Local, zero-config self-check for your pull request.")
+        description="Local, zero-config self-check for your pull request.")   
     ap.add_argument("--base", help="base ref to compare against "
                                     "(default: auto-detect main/master)")
     ap.add_argument("--strict", action="store_true",
                     help="exit 1 if any warning (handy as a pre-push hook)")
+    ap.add_argument("--json",action="store_true",help="output JSON instead of a markdown report")
     args = ap.parse_args(argv)
 
     if not is_git_repo():
@@ -253,7 +262,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"# prcheck\n\nNo changes vs `{base}`. Nothing to check yet.")
         return 0
     checks, stats = analyze(changes, diff_text(base), branch_commits(base))
-    print(format_report(base, checks, stats))
+    if args.json:
+        print(get_report_json(base, checks, stats))
+    else:
+        print(format_report(base, checks, stats))
     if args.strict and any(c.level == "warn" for c in checks):
         return 1
     return 0

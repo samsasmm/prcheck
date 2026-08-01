@@ -2,13 +2,14 @@
 import os
 import pathlib
 import subprocess
+import json
 import sys
 import tempfile
 import unittest
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from prcheck import (analyze, branch_commits, collect_changes, detect_base,
-                     diff_text)
+                     diff_text, get_report_json)
 
 
 def git(cwd, *a):
@@ -49,6 +50,21 @@ class PrcheckTest(unittest.TestCase):
         self.assertIn("Possible secret in diff", titles)
         self.assertIn("Possible leftover debug output", titles)
         self.assertEqual(stats["files"], 1)
+
+    def test_get_report_json(self):
+        (pathlib.Path(self.d)/"app.py").write_text(
+            '\nprint("debug here")\n')
+        git(self.d, "add", "-A")
+        git(self.d, "commit", "-qm", "add app feature for users")
+        checks, stats = self._run()
+        report = json.loads(get_report_json("master", checks, stats))
+        self.assertEqual(report["base"], "master")
+        self.assertEqual(report["stats"]["files"], 1)
+        self.assertEqual(len(report["checks"]),len(checks))
+        self.assertIn("title", report["checks"][0])
+        self.assertIn("level", report["checks"][0])
+        self.assertIn("detail", report["checks"][0])
+
 
     def test_clean_change_with_tests_passes(self):
         (pathlib.Path(self.d) / "core.py").write_text("def add(a, b):\n    return a + b\n")
