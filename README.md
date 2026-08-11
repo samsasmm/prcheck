@@ -13,7 +13,7 @@ dependency edits, and review-sensitive paths. It uses no API, sends no code
 anywhere, and never changes your repository.
 
 ```bash
-pipx install git+https://github.com/samsasmm/prcheck.git
+pipx install prcheck
 cd your-project
 prcheck
 ```
@@ -39,17 +39,17 @@ based on the change you are about to submit.
 
 ## Install
 
-The first PyPI release is not published yet. Install the current version from
-GitHub with [`pipx`](https://pipx.pypa.io/), which keeps CLI tools isolated:
+Install from PyPI with [`pipx`](https://pipx.pypa.io/), which keeps CLI tools
+isolated:
 
 ```bash
-pipx install git+https://github.com/samsasmm/prcheck.git
+pipx install prcheck
 ```
 
 Alternatively:
 
 ```bash
-python -m pip install git+https://github.com/samsasmm/prcheck.git
+python -m pip install prcheck
 ```
 
 To try it without installing:
@@ -138,10 +138,10 @@ MIT licensed.
 
 ## 30 秒开始
 
-PyPI 首个版本尚未发布，目前请从 GitHub 安装：
+推荐使用 `pipx` 从 PyPI 安装，避免污染项目环境：
 
 ```bash
-pipx install git+https://github.com/samsasmm/prcheck.git
+pipx install prcheck
 cd 你的项目
 prcheck
 ```
@@ -149,7 +149,7 @@ prcheck
 也可以使用普通 pip：
 
 ```bash
-python -m pip install git+https://github.com/samsasmm/prcheck.git
+python -m pip install prcheck
 ```
 
 不安装直接体验：
