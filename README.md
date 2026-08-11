@@ -3,141 +3,191 @@
 [![test](https://github.com/samsasmm/prcheck/actions/workflows/test.yml/badge.svg)](https://github.com/samsasmm/prcheck/actions/workflows/test.yml)
 ![python](https://img.shields.io/badge/python-3.8%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
-![no dependencies](https://img.shields.io/badge/dependencies-none-brightgreen)
+![no dependencies](https://img.shields.io/badge/runtime_dependencies-none-brightgreen)
 
-**Read your own pull request before a maintainer has to.**
-A tiny, local, zero-API self-check that catches the obvious problems in your
-changes *before* you open the PR.
+**A local PR readiness check before you ask someone else to review your code.**
 
-![prcheck in action](demo.png)
+`prcheck` reads your Git diff and points out easy-to-miss review problems:
+missing tests, vague commits, oversized changes, possible secrets, debug output,
+dependency edits, and review-sensitive paths. It uses no API, sends no code
+anywhere, and never changes your repository.
 
-*中文见下方 ↓*
+```bash
+pipx install git+https://github.com/samsasmm/prcheck.git
+cd your-project
+prcheck
+```
 
----
+![prcheck terminal output](https://raw.githubusercontent.com/samsasmm/prcheck/main/demo.png)
 
-## Why this exists
+*中文说明见下方。*
 
-AI made writing code cheap. It did **not** make *reviewing* code cheap.
-Maintainers call this the **validation bottleneck** — the widening gap between
-when code is written and when a human can confidently review it. In 2026,
-open-source maintainers are drowning in low-quality, AI-generated pull requests —
-so much that projects like **curl** shut down their bug bounty and **QEMU /
-NetBSD** banned AI contributions outright.
+## Why use it?
 
-Almost every tool built in response is a **maintainer-side gatekeeper** (paid,
-runs in CI, judges you). `prcheck` flips it: it's a **contributor-side mirror**.
-It runs on *your* machine, before you push, and just shows you what a reviewer
-will see — so you can be the good kind of AI-assisted contributor.
+Pull requests often lose time on preventable review comments: “Where are the
+tests?”, “Why did the lockfile change?”, “Is that debug line intentional?”, or
+“What is the rollback plan for this migration?”
 
-- **Local & private** — runs on your changes, nothing leaves your computer.
-- **No API key, no account, no network.** Pure `git` + heuristics.
-- **It never blocks you.** It reports; you decide.
+Run `prcheck` before opening the PR to get a small, deterministic checklist
+based on the change you are about to submit.
+
+- **Local and private:** only invokes local `git`; your diff is never uploaded.
+- **Zero runtime dependencies:** Python 3.8+ and Git are enough.
+- **Zero configuration:** it automatically compares with `origin/main`,
+  `origin/master`, `main`, or `master`.
+- **Report only:** it does not edit files, post comments, or merge anything.
 
 ## Install
 
+The first PyPI release is not published yet. Install the current version from
+GitHub with [`pipx`](https://pipx.pypa.io/), which keeps CLI tools isolated:
+
 ```bash
-pipx install prcheck      # or: pip install prcheck
+pipx install git+https://github.com/samsasmm/prcheck.git
 ```
 
-Or run it straight from the repo with no install:
+Alternatively:
 
 ```bash
-python -m prcheck
+python -m pip install git+https://github.com/samsasmm/prcheck.git
+```
+
+To try it without installing:
+
+```bash
+git clone https://github.com/samsasmm/prcheck.git
+cd prcheck
+python -m prcheck --base HEAD~1
 ```
 
 ## Use
 
-From inside your feature branch:
+Run it inside the feature branch you plan to submit:
 
 ```bash
-prcheck                  # compares against main/master automatically
-prcheck --base develop   # or pick your own base branch
+prcheck                  # auto-detect main/master
+prcheck --base develop   # compare with a different base
+prcheck --strict         # exit 1 when warnings are present
 ```
 
-### What it checks
+Example report:
+
+```text
+# prcheck - PR self-check
+
+Comparing against `origin/main` | 4 file(s) | +86 / -12
+
+- [!] No tests touched - 2 code file(s) changed but no tests were updated.
+- [i] Dependency files changed - pyproject.toml. Verify the change is intentional.
+- [i] Review-sensitive area changed - src/auth/token.py. Call out risk and rollback.
+- [ok] No obvious secrets - no credential-looking strings in added lines.
+
+1 thing worth a look before you open the PR.
+```
+
+## What it checks
 
 | Check | What it flags |
 |---|---|
-| **Tests** | code changed but no test files touched |
-| **Commit message** | empty or vague (`update`, `wip`, `.`) |
-| **Size & scope** | huge or sprawling diffs that review slowly |
-| **Secrets** | credential-looking strings (API keys, tokens, private keys) |
-| **Leftovers** | debug prints, `TODO`/`FIXME`, merge-conflict markers, CI edits |
+| Tests | Code changed without a test file changing |
+| Commit messages | Empty or vague messages such as `update`, `wip`, or `fix` |
+| Size and scope | Very large diffs or changes spread across many top-level areas |
+| Dependency files | Manifests and lockfiles that deserve an explicit explanation |
+| Sensitive areas | Auth, permissions, payments, security, and migration paths |
+| Secrets | Common credential patterns in added lines |
+| Leftovers | Debug output, TODO/FIXME, conflict markers, and CI changes |
 
-### Optional: use it as a pre-push hook
+## What it does not do
+
+`prcheck` is a fast heuristic check, not a full code reviewer. It does not run
+your tests, prove correctness, replace a security scanner, or decide whether a
+PR should merge. Read the diff and run the project’s own verification before
+you submit it.
+
+## Optional pre-push hook
+
+On macOS or Linux:
 
 ```bash
-echo 'prcheck --strict' > .git/hooks/pre-push && chmod +x .git/hooks/pre-push
+printf '#!/bin/sh\nprcheck --strict\n' > .git/hooks/pre-push
+chmod +x .git/hooks/pre-push
 ```
 
-With `--strict`, prcheck exits non-zero if there's anything worth a look. It's
-opt-in on purpose — a self-check, not a mandatory gate.
+The hook is deliberately opt-in. `--strict` returns a non-zero exit code when
+warnings are present; the default command only reports.
 
-## Philosophy
+## Feedback and contributing
 
-> A mirror, not a gate. prcheck never edits, comments, closes, or merges.
-> The human stays in control — that's the whole point.
+This is an early project. If a warning was useful, noisy, or missing, please
+[open an issue](https://github.com/samsasmm/prcheck/issues/new/choose). Small,
+focused pull requests are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## Contributing
-
-See [CONTRIBUTING.md](CONTRIBUTING.md). Keep it dependency-free; add a test for
-every check. New ideas welcome — check the [open issues](https://github.com/samsasmm/prcheck/issues).
 MIT licensed.
 
 ---
 
 # prcheck（中文）
 
-**在维护者替你审查之前，先自己读一遍你的 PR。**
-一个超轻量、本地运行、零 API 的自检小工具：在你提交 Pull Request *之前*，
-先帮你抓出改动里那些一眼能看出的问题。
+**在请别人审查代码之前，先在本地做一次 PR 就绪检查。**
 
-## 为什么做它
+`prcheck` 会读取当前 Git 改动，提醒容易在代码审查中反复出现的问题：缺少测试、
+提交信息含糊、改动过大、疑似密钥、调试输出、依赖文件变化，以及认证、支付、
+数据库迁移等需要额外说明的区域。
 
-AI 让"写代码"变便宜了，却没让"审代码"变便宜。维护者把这叫做**验证瓶颈**——
-代码被写出来、到有人能放心审完它，这中间的鸿沟越来越大。2026 年，开源维护者正被
-海量、低质量、AI 生成的 PR 淹没——以至于 **curl** 关停了漏洞赏金、**QEMU / NetBSD**
-直接禁止 AI 贡献。
+它不需要 API、不上传代码、不修改仓库，也不会替你决定 PR 能不能合并。
 
-市面上的应对工具几乎全是**维护者端的"门卫"**（收费、跑在 CI 里、审判你）。
-`prcheck` 反过来：它是**贡献者端的"镜子"**。在你 push 之前、在你自己电脑上运行，
-把维护者将会看到的东西先照给你——让你成为"靠谱的那种" AI 辅助贡献者。
+## 30 秒开始
 
-- **本地、私密**——只看你的改动，什么都不上传。
-- **不需要 API key、不需要账号、不联网。** 纯 `git` + 规则判断。
-- **它绝不拦你。** 只负责提示，决定权在你。
-
-## 安装
+PyPI 首个版本尚未发布，目前请从 GitHub 安装：
 
 ```bash
-pipx install prcheck      # 或：pip install prcheck
+pipx install git+https://github.com/samsasmm/prcheck.git
+cd 你的项目
+prcheck
 ```
 
-也可以免安装，直接在仓库里跑：
+也可以使用普通 pip：
 
 ```bash
-python -m prcheck
+python -m pip install git+https://github.com/samsasmm/prcheck.git
 ```
 
-### 它会检查什么
+不安装直接体验：
 
-| 检查项 | 提示什么 |
+```bash
+git clone https://github.com/samsasmm/prcheck.git
+cd prcheck
+python -m prcheck --base HEAD~1
+```
+
+## 常用命令
+
+```bash
+prcheck                  # 自动寻找 main/master
+prcheck --base develop   # 指定对比分支
+prcheck --strict         # 有 warning 时返回退出码 1
+```
+
+## 它会检查什么
+
+| 检查项 | 提醒内容 |
 |---|---|
-| **测试** | 改了代码却没动测试文件 |
-| **提交信息** | 空的、或只写了 `update` / `wip` / `.` |
-| **体量与范围** | PR 太大、或摊得太散，审起来慢 |
-| **密钥** | 像密钥/令牌/私钥的字符串 |
-| **遗留物** | 调试 print、`TODO`/`FIXME`、合并冲突标记、CI 改动 |
+| 测试 | 修改了代码，但测试文件没有变化 |
+| 提交信息 | `update`、`wip`、`fix` 等过于含糊的描述 |
+| 体量与范围 | Diff 很大，或横跨过多顶层目录 |
+| 依赖文件 | manifest、lockfile 等需要主动解释的变化 |
+| 敏感区域 | 认证、权限、支付、安全、数据库迁移等路径 |
+| 密钥 | 新增代码中常见的凭据格式 |
+| 遗留内容 | 调试输出、TODO/FIXME、冲突标记和 CI 修改 |
 
-### 可选：当作 pre-push 钩子
+## 明确边界
 
-```bash
-echo 'prcheck --strict' > .git/hooks/pre-push && chmod +x .git/hooks/pre-push
-```
+`prcheck` 是快速、确定性的启发式检查，不是完整代码审查器。它不会替你运行测试，
+不能证明代码正确，也不能代替安全扫描和人工审查。提交 PR 前，仍然应该阅读完整
+Diff，并运行项目自己的验证命令。
 
-## 理念
-
-> 是镜子，不是闸门。prcheck 绝不修改、评论、关闭或合并任何东西。
-> 人始终掌握主动权——这正是它的意义。
+如果某条提醒帮到了你、误报了，或者漏掉了重要问题，请
+[提交反馈](https://github.com/samsasmm/prcheck/issues/new/choose)。贡献代码前请阅读
+[贡献指南](CONTRIBUTING.md)。
 
 MIT License.

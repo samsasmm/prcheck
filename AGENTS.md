@@ -17,5 +17,5 @@ report for a pull request. No third-party dependencies, no network, no API keys.
   data — no I/O). That is what makes it testable.
 
 ## PR rules
-- Any change to checking logic needs a test in `tests/test_prcheck.py`.
+- Any change to checking logic needs a test in `test_prcheck.py`.
 - The tool must never write, comment, close, or block. It only reports.

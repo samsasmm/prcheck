@@ -20,7 +20,9 @@ from dataclasses import dataclass
 def _git(*args: str) -> str:
     """Run a git command, return stripped stdout. Empty string on any failure."""
     try:
-        out = subprocess.run(["git", *args], capture_output=True, text=True, check=True)
+        out = subprocess.run(
+            ["git", *args], capture_output=True, text=True, encoding="utf-8",
+            errors="replace", check=True)
         return out.stdout.strip()
     except (subprocess.CalledProcessError, FileNotFoundError):
         return ""
@@ -79,6 +81,17 @@ TEST_RE = re.compile(r"(^|/)(tests?|__tests__|spec)(/|$)|(_test\.|\.test\.|\.spe
 CODE_EXT = {".py", ".js", ".ts", ".jsx", ".tsx", ".go", ".rs", ".java", ".rb",
             ".php", ".c", ".cpp", ".h", ".hpp", ".cs", ".kt", ".swift", ".scala"}
 
+DEPENDENCY_FILES = {
+    "cargo.lock", "cargo.toml", "composer.json", "composer.lock", "gemfile",
+    "gemfile.lock", "go.mod", "go.sum", "gradle.lockfile", "package-lock.json",
+    "package.json", "pipfile", "pipfile.lock", "pnpm-lock.yaml", "poetry.lock",
+    "pom.xml", "pyproject.toml", "setup.cfg", "setup.py", "uv.lock", "yarn.lock",
+}
+SENSITIVE_PATH_PARTS = {
+    "auth", "authentication", "authorization", "billing", "migration", "migrations",
+    "payment", "payments", "permission", "permissions", "security",
+}
+
 SECRET_PATTERNS = [
     ("AWS access key", re.compile(r"AKIA[0-9A-Z]{16}")),
     ("OpenAI/Anthropic-style key", re.compile(r"sk-(?:ant-)?[A-Za-z0-9_\-]{16,}")),
@@ -105,6 +118,23 @@ def _ext(path: str) -> str:
 
 def is_test(path: str) -> bool:
     return bool(TEST_RE.search(path))
+
+
+def is_dependency_file(path: str) -> bool:
+    name = path.replace("\\", "/").rsplit("/", 1)[-1].lower()
+    return name in DEPENDENCY_FILES or (
+        name.startswith("requirements") and name.endswith(".txt"))
+
+
+def is_review_sensitive(path: str) -> bool:
+    parts = set(re.split(r"[/._-]+", path.lower()))
+    return bool(parts & SENSITIVE_PATH_PARTS)
+
+
+def format_paths(paths: list[str], limit: int = 4) -> str:
+    shown = paths[:limit]
+    suffix = f" (+{len(paths) - limit} more)" if len(paths) > limit else ""
+    return ", ".join(shown) + suffix
 
 
 def added_lines(diff: str):
@@ -141,7 +171,7 @@ def analyze(changes: list[Change], diff: str, commits: list[str]):
     if code_files and not test_files:
         checks.append(Check("warn", "No tests touched",
             f"{len(code_files)} code file(s) changed but no test files were added or "
-            "updated — reviewers will ask why."))
+            "updated; reviewers will ask why."))
     elif code_files and test_files:
         checks.append(Check("pass", "Tests included",
             f"{len(test_files)} test file(s) changed alongside code."))
@@ -149,7 +179,7 @@ def analyze(changes: list[Change], diff: str, commits: list[str]):
     # 2) Commit messages / description
     if not commits:
         checks.append(Check("info", "Nothing committed yet",
-            "Your changes are uncommitted. That's fine — commit before you push."))
+            "Your changes are uncommitted. That's fine; commit before you push."))
     elif len(commits) == 1 and commits[0].strip().lower() in VAGUE_MSGS:
         checks.append(Check("warn", "Vague commit message",
             f'"{commits[0]}" doesn\'t explain *why*. A reviewer reads this first.'))
@@ -159,14 +189,26 @@ def analyze(changes: list[Change], diff: str, commits: list[str]):
     # 3) Size / scope
     if total_added + total_removed > 600:
         checks.append(Check("warn", "Large change",
-            f"+{total_added} / -{total_removed} lines. Big PRs review slowly — "
+            f"+{total_added} / -{total_removed} lines. Big PRs review slowly; "
             "consider splitting."))
     top_dirs = {c.path.split('/')[0] for c in changes if '/' in c.path}
     if len(top_dirs) >= 5:
         checks.append(Check("warn", "Wide scope",
             f"Touches {len(top_dirs)} top-level areas. Focused PRs merge faster."))
 
-    # 4) Risk scan over added lines
+    # 4) Review-sensitive files
+    dependency_paths = [c.path for c in changes if is_dependency_file(c.path)]
+    if dependency_paths:
+        checks.append(Check("info", "Dependency files changed",
+            format_paths(dependency_paths) +
+            ". Explain why dependencies changed and verify the lockfile is intentional."))
+    sensitive_paths = [c.path for c in changes if is_review_sensitive(c.path)]
+    if sensitive_paths:
+        checks.append(Check("info", "Review-sensitive area changed",
+            format_paths(sensitive_paths) +
+            ". Call out the risk, verification, and rollback plan in the PR."))
+
+    # 5) Risk scan over added lines
     secret_names, debug_n, marker_paths, todo_n, ci_paths = set(), 0, set(), 0, set()
     for path, text in added_lines(diff):
         for name, rx in SECRET_PATTERNS:
@@ -185,7 +227,7 @@ def analyze(changes: list[Change], diff: str, commits: list[str]):
     if secret_names:
         checks.append(Check("warn", "Possible secret in diff",
             "Pattern(s): " + ", ".join(sorted(secret_names)) +
-            ". Never commit credentials — if it is real, rotate it now."))
+            ". Never commit credentials; if it is real, rotate it now."))
     else:
         checks.append(Check("pass", "No obvious secrets",
             "No credential-looking strings in added lines."))
@@ -197,10 +239,10 @@ def analyze(changes: list[Change], diff: str, commits: list[str]):
             f"{debug_n} added line(s) look like debug prints/logs."))
     if todo_n:
         checks.append(Check("info", "TODO/FIXME added",
-            f"{todo_n} added line(s). Fine — just be intentional about it."))
+            f"{todo_n} added line(s). Fine; just be intentional about it."))
     if ci_paths:
         checks.append(Check("info", "Touches CI config",
-            "Workflow changes get extra scrutiny — say why in the PR description."))
+            "Workflow changes get extra scrutiny; say why in the PR description."))
 
     return checks, {"files": len(changes), "added": total_added, "removed": total_removed}
 
@@ -212,13 +254,13 @@ SYMBOL = {"pass": "[ok]", "warn": "[!]", "info": "[i]"}
 
 def format_report(base: str, checks: list[Check], stats: dict) -> str:
     warns = sum(1 for c in checks if c.level == "warn")
-    out = ["# prcheck — PR self-check", "",
-           f"Comparing against `{base}` · {stats['files']} file(s) · "
+    out = ["# prcheck - PR self-check", "",
+           f"Comparing against `{base}` | {stats['files']} file(s) | "
            f"+{stats['added']} / -{stats['removed']}", ""]
     for c in checks:
         line = f"- {SYMBOL[c.level]} **{c.title}**"
         if c.detail:
-            line += f" — {c.detail}"
+            line += f" - {c.detail}"
         out.append(line)
     out += ["", "---", ""]
     if warns == 0:
@@ -226,7 +268,7 @@ def format_report(base: str, checks: list[Check], stats: dict) -> str:
                    "line, and did you actually run it?")
     else:
         out.append(f"**{warns} thing(s) worth a look** before you open the PR. "
-                   "None of this blocks you — it's your call.")
+                   "None of this blocks you; it's your call.")
     out += ["", "_prcheck runs locally, uses no API keys, and changes nothing._"]
     return "\n".join(out)
 

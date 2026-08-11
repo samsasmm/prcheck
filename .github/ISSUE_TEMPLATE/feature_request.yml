@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest a focused way to catch a real pre-PR problem.
+title: "[Feature]: "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What contributor problem should this solve?
+      description: Describe the review problem, not only the proposed implementation.
+    validations:
+      required: true
+  - type: textarea
+    id: example
+    attributes:
+      label: Example change and desired output
+      description: Use synthetic code and remove all credentials or private information.
+    validations:
+      required: true
+  - type: textarea
+    id: false-positives
+    attributes:
+      label: When should prcheck stay quiet?
+      description: Describe likely false positives or cases that should not trigger the check.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Current workaround
+      description: How do contributors catch this problem today?

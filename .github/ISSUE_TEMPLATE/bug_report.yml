@@ -1,0 +1,45 @@
+name: Bug report
+description: Report incorrect output, a crash, or a false positive.
+title: "[Bug]: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for helping improve prcheck. Remove credentials and private code before posting.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened?
+      description: Include the command, actual output, and what you expected instead.
+      placeholder: "Command: prcheck --base main\nActual: ...\nExpected: ..."
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Minimal reproduction
+      description: Describe the smallest public or synthetic repository change that reproduces it.
+    validations:
+      required: true
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "python --version"
+    validations:
+      required: true
+  - type: input
+    id: git
+    attributes:
+      label: Git version
+      placeholder: "git --version"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "Windows 11, macOS 15, Ubuntu 24.04, ..."
+    validations:
+      required: true
